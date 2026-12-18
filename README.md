@@ -1,66 +1,66 @@
 # Ngenic MCP Server
 
-En Model Context Protocol (MCP) server för Ngenic Tune API – smart termostat integration.
+A Model Context Protocol (MCP) server for the Ngenic Tune API – smart thermostat integration.
 
-Exponerar alla fungerande Ngenic API-endpoints som MCP-verktyg, så att du kan styra och övervaka ditt Tune-värmesystem från MCP-kompatibla klienter (t.ex. Claude Desktop, Cursor, etc.).
+Exposes all working Ngenic API endpoints as MCP tools, so you can control and monitor your Tune heating system from MCP-compatible clients (e.g. Claude Desktop, Cursor, etc.).
 
-## 📋 Funktioner (13 verktyg)
+## 📋 Features (13 tools)
 
-| Verktyg | Beskrivning |
-|---------|-------------|
-| `get_tunes` | Lista alla Tune-enheter |
-| `get_tune_details` | Fullständig Tune-info (byggnad, kontrollinställningar, rum, scheman) |
-| `get_rooms` | Lista rum för en Tune-enhet |
-| `get_room_temperature` | Aktuell temperatur för ett rum (CET-tid) |
-| `get_all_room_temperatures` | Temperaturer i alla rum |
-| `get_measurements` | Mätvärden för en nod (temperatur, fuktighet) |
-| `get_measurement_types` | Tillgängliga mätningstyper |
-| `get_latest_measurement` | Senaste mätvärdet för en nod |
-| `get_price_areas` | Lista alla prisområden |
-| `get_schedules` | Setpoint-scheman |
-| `get_control_settings` | Kontrollinställningar (spotpris, prisfaktor) |
-| `get_node_status` | Nodstatus (batteri, radiostyrka) |
-| `set_room_temperature` | Sätt måltemperatur i ett rum |
+| Tool | Description |
+|------|-------------|
+| `get_tunes` | List all Tune devices |
+| `get_tune_details` | Full Tune info (building, control settings, rooms, schedules) |
+| `get_rooms` | List rooms for a Tune device |
+| `get_room_temperature` | Current temperature for a room (CET time) |
+| `get_all_room_temperatures` | Temperatures in all rooms |
+| `get_measurements` | Measurements for a node (temperature, humidity) |
+| `get_measurement_types` | Available measurement types |
+| `get_latest_measurement` | Latest measurement for a node |
+| `get_price_areas` | List all price areas |
+| `get_schedules` | Setpoint schedules |
+| `get_control_settings` | Control settings (spot price, price factor) |
+| `get_node_status` | Node status (battery, radio strength) |
+| `set_room_temperature` | Set target temperature in a room |
 
-## 🚀 Kom igång
+## 🚀 Getting started
 
-### 1. Installera beroenden
+### 1. Install dependencies
 
 ```bash
 cd D:\AI\ngenic-mcp
 npm install
 ```
 
-### 2. Konfigurera API-nyckel
+### 2. Configure API key
 
-Skapa en `.env` fil baserat på `.env.example`:
+Create a `.env` file based on `.env.example`:
 
 ```bash
-# Kopiera exempel-filen
+# Copy the example file
 copy .env.example .env
 ```
 
-Öppna sedan `.env` och lägg till din personliga access token från [developer.ngenic.se](https://developer.ngenic.se):
+Then open `.env` and add your personal access token from [developer.ngenic.se](https://developer.ngenic.se):
 
 ```env
-NGENIC_API_KEY=din_personliga_access_token_här
+NGENIC_API_KEY=your_personal_access_token_here
 ```
 
-### 3. Starta servern
+### 3. Start the server
 
 ```bash
 npm start
-# eller
+# or
 node src/mcp/ngenic-mcp-server.js
 ```
 
-Servern startar på stdio och är redo att ta emot MCP-förfrågningar.
+The server starts on stdio and is ready to receive MCP requests.
 
-## 🔧 MCP-klient konfiguration
+## 🔧 MCP client configuration
 
 ### Claude Desktop
 
-Lägg till följande i `claude_desktop_config.json`:
+Add the following to `claude_desktop_config.json`:
 
 ```json
 {
@@ -69,7 +69,7 @@ Lägg till följande i `claude_desktop_config.json`:
       "command": "node",
       "args": ["D:\\AI\\ngenic-mcp\\src\\mcp\\ngenic-mcp-server.js"],
       "env": {
-        "NGENIC_API_KEY": "din_personliga_access_token_här"
+        "NGENIC_API_KEY": "your_personal_access_token_here"
       }
     }
   }
@@ -78,7 +78,7 @@ Lägg till följande i `claude_desktop_config.json`:
 
 ### Cursor / VS Code
 
-Lägg till i din MCP-konfiguration:
+Add to your MCP configuration:
 
 ```json
 {
@@ -87,107 +87,128 @@ Lägg till i din MCP-konfiguration:
       "command": "node",
       "args": ["D:\\AI\\ngenic-mcp\\src\\mcp\\ngenic-mcp-server.js"],
       "env": {
-        "NGENIC_API_KEY": "din_personliga_access_token_här"
+        "NGENIC_API_KEY": "your_personal_access_token_here"
       }
     }
   }
 }
 ```
 
-## 📖 Exempel på användning
+## 📖 Usage examples
 
-### Lista alla Tune-enheter
-
-```
-Använd verktyget: get_tunes
-```
-
-### Se temperatur i alla rum
+### List all Tune devices
 
 ```
-Använd verktyget: get_all_room_temperatures
-Med parametern: tuneUuid = "din-tune-uuid"
+Use the tool: get_tunes
 ```
 
-### Sätt temperatur i ett rum
+### See temperature in all rooms
 
 ```
-Använd verktyget: set_room_temperature
-Med parametrar:
-  tuneUuid = "din-tune-uuid"
-  roomUuid = "ditt-rum-uuid"
+Use the tool: get_all_room_temperatures
+With the parameter: tuneUuid = "your-tune-uuid"
+```
+
+### Set temperature in a room
+
+```
+Use the tool: set_room_temperature
+With parameters:
+  tuneUuid = "your-tune-uuid"
+  roomUuid = "your-room-uuid"
   targetTemperature = 21.5
 ```
 
-> **Observera:** Det kan ta många timmar för ett vattenburet värmesystem att stabilisera sig kring ett nytt måltemperaturvärde.
+> **Note:** It can take many hours for a water-based heating system to stabilize around a new target temperature value.
 
-### Hämta nodstatus (batteri, radio)
+### Get node status (battery, radio)
 
 ```
-Använd verktyget: get_node_status
-Med parametern: tuneUuid = "din-tune-uuid"
+Use the tool: get_node_status
+With the parameter: tuneUuid = "your-tune-uuid"
 ```
 
-## 📁 Projektstruktur
+## 📁 Project structure
 
 ```
 D:\AI\ngenic-mcp\
-├── .env.example          # Exempel på miljövariabel-fil
-├── .gitignore            # Git ignore-fil
-├── .npmignore            # npm ignore-fil
-├── package.json          # Projektkonfiguration och beroenden
-├── README.md             # Denna fil
+├── .env.example          # Example environment variable file
+├── .gitignore            # Git ignore file
+├── .npmignore            # npm ignore file
+├── package.json          # Project configuration and dependencies
+├── README.md             # This file
 ├── src\
 │   ├── mcp\
-│   │   └── ngenic-mcp-server.js   # Huvud-MCP-server
+│   │   └── ngenic-mcp-server.js   # Main MCP server
 │   └── services\
-│       └── ngenic-service.mjs     # Ngenic API-klient (ESM)
-└── Documentation\        # API-dokumentation (kopierad från huvudprojektet)
+│       └── ngenic-service.mjs     # Ngenic API client (ESM)
+└── Documentation\        # API documentation (copied from main project)
 ```
 
-## ⚠️ Viktig information
+## ⚠️ Important information
 
-### Tidszoner
-API:et returnerar tider i UTC märkta med tidszon som etikett (t.ex. `Etc/GMT-1`). Servern konverterar automatiskt till **Europe/Stockholm** (CET/CEST) via `_formatStockholmTime()`.
+### Time zones
+The API returns times in UTC labeled with a time zone tag (e.g. `Etc/GMT-1`). The server automatically converts to **Europe/Stockholm** (CET/CEST) via `_formatStockholmTime()`.
+
+#### Adjust to your own time zone
+If you are located outside Sweden and want times displayed in your local time zone instead, change the `TIMEZONE` constant in `src/services/ngenic-service.mjs`:
+
+```js
+static get TIMEZONE() {
+  return 'Europe/Stockholm'; // ← change to your IANA time zone, e.g. 'America/New_York' or 'Asia/Tokyo'
+}
+```
+
+Valid IANA time zone names include:
+- `America/New_York` (Eastern Time)
+- `America/Chicago` (Central Time)
+- `America/Denver` (Mountain Time)
+- `America/Los_Angeles` (Pacific Time)
+- `Europe/London` (GMT/BST)
+- `Europe/Berlin` (CET/CEST)
+- `Asia/Tokyo` (JST)
+- `Australia/Sydney` (AEST/AEDT)
+
+You can find the full list of IANA time zone names in the [IANA Time Zone Database](https://www.iana.org/time-zones).
 
 ### Rate limiting
-Ngenic Tune API tillämpar rate limiting per IP-adress och användarkonto. Rate limits tillämpas både per minut och per timme. Se `X-RateLimit`-headers i svaren.
+Ngenic Tune API applies rate limiting per IP address and user account. Rate limits are applied both per minute and per hour. See `X-RateLimit` headers in responses.
 
-### Polling-frekvens
-Tune-systemets noder rapporterar generellt data i intervall om **fem minuter**. Det är ingen idé att polla API:et med högre frekvens.
+### Polling frequency
+Tune system nodes generally report data in **five-minute intervals**. There is no point in polling the API at a higher frequency.
 
-### Temperaturändringar
-Det kan ta många timmar för ett vattenburet värmesystem att stabilisera sig kring ett nytt måltemperaturvärde.
+### Temperature changes
+It can take many hours for a water-based heating system to stabilize around a new target temperature value.
 
-## 🔐 Säkerhet
+## 🔐 Security
 
-- `.env` filen innehåller din API-nyckel och ska **inte** committas till git
-- `.gitignore` är konfigurerad för att utesluta `.env`
-- API-nycklar är känsliga – hantera dem som lösenord
+- The `.env` file contains your API key and must **not** be committed to git
+- `.gitignore` is configured to exclude `.env`
+- API keys are sensitive – handle them like passwords
 
-## 📚 Dokumentation
+## 📚 Documentation
 
-Fullständig API-dokumentation finns i `Documentation/` mappen:
-- `NGENIC-WIKI.md` – Översikt och wiki
-- `API-ENDPOINTS.md` – Alla endpoints
-- `API-EXAMPLES.md` – Användningsexempel
-- `API-GUIDE.md` – Snabbguide
-- `FAQ-TRUBLESHOOTING.md` – Vanliga frågor och felsökning
+Full API documentation is available in the `Documentation/` folder:
+- `NGENIC-WIKI.md` – Overview and wiki
+- `API-ENDPOINTS.md` – All endpoints
+- `API-EXAMPLES.md` – Usage examples
+- `API-GUIDE.md` – Quick start guide
+- `FAQ-TRUBLESHOOTING.md` – Frequently asked questions and troubleshooting
 
-Officiell Ngenic-dokumentation: https://developer.ngenic.se/
+Official Ngenic documentation: https://developer.ngenic.se/
 
-## 🛠️ Utveckling
+## 🛠️ Development
 
-Servern är skriven i vanilla JavaScript (CommonJS) och använder:
-- `@modelcontextprotocol/sdk` – MCP-protokollimplementation
-- `axios` – HTTP-klient
-- `dotenv` – Miljövariabelhantering
-- `zod` – Input-validering för MCP-verktyg
+The server is written in vanilla JavaScript (CommonJS) and uses:
+- `@modelcontextprotocol/sdk` – MCP protocol implementation
+- `axios` – HTTP client
+- `dotenv` – Environment variable handling
+- `zod` – Input validation for MCP tools
 
-Egen ESM-version av `NgenicService` finns i `src/services/ngenic-service.mjs` för kompatibilitet med MCP SDK.
+A custom ESM version of `NgenicService` exists in `src/services/ngenic-service.mjs` for compatibility with the MCP SDK.
 
 ---
 
 **Version:** 1.2.0  
-**Uppdaterad:** 2026-12-18  
-**Källa:** Baserad på officiell Ngenic Tune API-dokumentation från developer.ngenic.se
+**Updated:** 2026-12-18  
+**Source:** Based on official Ngenic Tune API documentation from developer.ngenic.se
