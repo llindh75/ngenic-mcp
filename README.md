@@ -24,14 +24,31 @@ Exposes all working Ngenic API endpoints as MCP tools, so you can control and mo
 
 ## 🚀 Getting started
 
-### 1. Install dependencies
+### 1. Clone the repository
+
+Clone the repository to **any directory of your choice**:
 
 ```bash
-cd D:\AI\ngenic-mcp
+git clone https://gitea.local.lindh.vip/llindh/ngenic-mcp.git
+cd ngenic-mcp
+```
+
+If you prefer a different folder name or location, clone it directly there:
+
+```bash
+git clone https://gitea.local.lindh.vip/llindh/ngenic-mcp.git C:\path\to\your\folder
+cd C:\path\to\your\folder
+```
+
+### 2. Install dependencies
+
+Run `npm install` in the project root (where `package.json` is located):
+
+```bash
 npm install
 ```
 
-### 2. Configure API key
+### 3. Configure API key
 
 Create a `.env` file based on `.env.example`:
 
@@ -46,7 +63,7 @@ Then open `.env` and add your personal access token from [developer.ngenic.se](h
 NGENIC_API_KEY=your_personal_access_token_here
 ```
 
-### 3. Start the server
+### 4. Start the server
 
 ```bash
 npm start
@@ -56,36 +73,58 @@ node src/mcp/ngenic-mcp-server.js
 
 The server starts on stdio and is ready to receive MCP requests.
 
+---
+
+### ⚙️ What to adjust after cloning
+
+| Item | Where | What to change |
+|------|-------|----------------|
+| Installation path | `claude_desktop_config.json` / Cursor config | Replace `D:\AI\ngenic-mcp` with the path to the folder where you cloned this repo |
+| API key | `.env` | Replace `your_personal_access_token_here` with your real token from [developer.ngenic.se](https://developer.ngenic.se) |
+| Time zone (optional) | `src/services/ngenic-service.mjs` | Change `'Europe/Stockholm'` to your IANA time zone, e.g. `'America/New_York'` |
+
 ## 🔧 MCP client configuration
 
 ### Claude Desktop
 
-Add the following to `claude_desktop_config.json`:
+Add the following to `claude_desktop_config.json`, replacing `<path-to-ngenic-mcp>` with the absolute path to the folder where you cloned this repository:
 
 ```json
 {
   "mcpServers": {
     "ngenic": {
       "command": "node",
-      "args": ["D:\\AI\\ngenic-mcp\\src\\mcp\\ngenic-mcp-server.js"],
+      "args": ["<path-to-ngenic-mcp>\\src\\mcp\\ngenic-mcp-server.js"],
       "env": {
         "NGENIC_API_KEY": "your_personal_access_token_here"
       }
     }
   }
 }
+```
+
+**Example (Windows):**
+
+```json
+"args": ["C:\\Users\\YourName\\projects\\ngenic-mcp\\src\\mcp\\ngenic-mcp-server.js"],
+```
+
+**Example (macOS / Linux):**
+
+```json
+"args": ["/Users/YourName/projects/ngenic-mcp/src/mcp/ngenic-mcp-server.js"],
 ```
 
 ### Cursor / VS Code
 
-Add to your MCP configuration:
+Add to your MCP configuration, replacing `<path-to-ngenic-mcp>` with the absolute path to the folder where you cloned this repository:
 
 ```json
 {
   "mcpServers": {
     "ngenic": {
       "command": "node",
-      "args": ["D:\\AI\\ngenic-mcp\\src\\mcp\\ngenic-mcp-server.js"],
+      "args": ["<path-to-ngenic-mcp>\\src\\mcp\\ngenic-mcp-server.js"],
       "env": {
         "NGENIC_API_KEY": "your_personal_access_token_here"
       }
@@ -93,6 +132,8 @@ Add to your MCP configuration:
   }
 }
 ```
+
+> **Important:** You must update the `args` path to match the location where you cloned the repo. The path must be absolute (full path from the drive root), not relative.
 
 ## 📖 Usage examples
 
@@ -131,7 +172,7 @@ With the parameter: tuneUuid = "your-tune-uuid"
 ## 📁 Project structure
 
 ```
-D:\AI\ngenic-mcp\
+<your-installation-path>\ngenic-mcp\
 ├── .env.example          # Example environment variable file
 ├── .gitignore            # Git ignore file
 ├── .npmignore            # npm ignore file
