@@ -183,7 +183,6 @@ With the parameter: tuneUuid = "your-tune-uuid"
 │   │   └── ngenic-mcp-server.js   # Main MCP server
 │   └── services\
 │       └── ngenic-service.mjs     # Ngenic API client (ESM)
-└── Documentation\        # API documentation (copied from main project)
 ```
 
 ## ⚠️ Important information
@@ -228,13 +227,6 @@ It can take many hours for a water-based heating system to stabilize around a ne
 - API keys are sensitive – handle them like passwords
 
 ## 📚 Documentation
-
-Full API documentation is available in the `Documentation/` folder:
-- `NGENIC-WIKI.md` – Overview and wiki
-- `API-ENDPOINTS.md` – All endpoints
-- `API-EXAMPLES.md` – Usage examples
-- `API-GUIDE.md` – Quick start guide
-- `FAQ-TRUBLESHOOTING.md` – Frequently asked questions and troubleshooting
 
 Official Ngenic documentation: https://developer.ngenic.se/
 
