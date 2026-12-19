@@ -29,14 +29,14 @@ Exposes all working Ngenic API endpoints as MCP tools, so you can control and mo
 Clone the repository to **any directory of your choice**:
 
 ```bash
-git clone https://gitea.local.lindh.vip/llindh/ngenic-mcp.git
+git clone https://github.com/llindh75/ngenic-mcp.git
 cd ngenic-mcp
 ```
 
 If you prefer a different folder name or location, clone it directly there:
 
 ```bash
-git clone https://gitea.local.lindh.vip/llindh/ngenic-mcp.git C:\path\to\your\folder
+git clone https://github.com/llindh75/ngenic-mcp.git C:\path\to\your\folder
 cd C:\path\to\your\folder
 ```
 
