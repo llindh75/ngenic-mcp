@@ -5,7 +5,12 @@
   "main": "src/mcp/ngenic-mcp-server.js",
   "scripts": {
     "start": "node src/mcp/ngenic-mcp-server.js",
-    "install-deps": "npm install"
+    "install-deps": "npm install",
+    "build": "tsc",
+    "lint": "eslint src/",
+    "lint:fix": "eslint src/ --fix",
+    "test": "node --test src/**/*.test.{js,mjs}",
+    "test:watch": "node --test --watch src/**/*.test.{js,mjs}"
   },
   "keywords": [
     "ngenic",
@@ -23,5 +28,13 @@
     "axios": "^1.22.0",
     "dotenv": "^18.0.10",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/parser": "^8.76.0",
+    "eslint": "^10.17.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0"
   }
 }

@@ -27,6 +27,9 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const { z } = require('zod');
 
+// Timezone constant (fallback if service not loaded yet)
+const DEFAULT_TIMEZONE = 'Europe/Stockholm';
+
 // ---------------------------------------------------
 // Skapa MCP-server
 // ---------------------------------------------------
@@ -37,13 +40,33 @@ const server = new McpServer({
 });
 
 // ---------------------------------------------------
-// Hjälpfunktion: skapa NgenicService-klient
+// Hjälpfunktion: skapa NgenicService-klient (singleton)
 // ---------------------------------------------------
 
+let _cachedClient = null;
+
 async function createClient() {
-  const mod = await import('../services/ngenic-service.mjs');
-  const NgenicService = mod.default;
-  return new NgenicService();
+  if (!_cachedClient) {
+    const mod = await import('../services/ngenic-service.mts');
+    const NgenicService = mod.default;
+    _cachedClient = new NgenicService();
+  }
+  return _cachedClient;
+}
+
+// ---------------------------------------------------
+// Hjälpfunktioner för formatering
+// ---------------------------------------------------
+
+function formatError(message) {
+  return {
+    content: [{ type: 'text', text: `❌ ${message}` }],
+    isError: true
+  };
+}
+
+function formatSuccess(text) {
+  return { content: [{ type: 'text', text }] };
 }
 
 // ---------------------------------------------------
@@ -60,24 +83,16 @@ server.registerTool('get_tunes', {
     const result = await client.getTunes();
 
     if (!result.success) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av Tune-enheter: ${result.error}` }],
-        isError: true
-      };
+      return formatError(`Fel vid hämtning av Tune-enheter: ${result.error}`);
     }
 
     const tunes = result.data.map((t, i) => {
       return `${i + 1}. **${t.tuneName}** (${t.tuneUuid})\n   Prisområde: ${t.priceArea} | Status: ${t.isNetworkConnected ? 'Online' : 'Offline'} | installerad: ${t.isInstalled ? 'Ja' : 'Nej'}`;
     }).join('\n');
 
-    return {
-      content: [{ type: 'text', text: `📡 Hittade ${result.count} Tune-enhet(er):\n\n${tunes}` }]
-    };
+    return formatSuccess(`📡 Hittade ${result.count} Tune-enhet(er):\n\n${tunes}`);
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
@@ -94,16 +109,13 @@ server.registerTool('get_tune_details', {
 }, async ({ tuneUuid }) => {
   try {
     const client = await createClient();
-    const response = await client.httpClient.get(`/tunes/${tuneUuid}`);
+    const result = await client.getTuneDetails(tuneUuid);
 
-    if (response.status !== 200) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av Tune-enhet: HTTP ${response.status}` }],
-        isError: true
-      };
+    if (!result.success) {
+      return formatError(`Fel vid hämtning av Tune-enhet: ${result.error}`);
     }
 
-    const t = response.data;
+    const t = result.data;
     const text = `
 🏠 **Tune-enhet: ${t.name}**
    UUID: ${t.uuid}
@@ -124,14 +136,9 @@ ${t.rooms?.map((r, i) => `   ${i + 1}. ${r.name} (${r.uuid}) - mål-temp: ${r.ta
 ${t.setpointSchedules?.map((s, i) => `   ${i + 1}. ${s.name} (${s.startTime} → ${s.endTime}, lägsta: ${s.lowestSetpoint}°C)`).join('\n') || '   Inga scheman'}
 `;
 
-    return {
-      content: [{ type: 'text', text: text.trim() }]
-    };
+    return formatSuccess(text.trim());
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
@@ -151,24 +158,16 @@ server.registerTool('get_rooms', {
     const result = await client.getRooms(tuneUuid);
 
     if (!result.success) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av rum: ${result.error}` }],
-        isError: true
-      };
+      return formatError(`Fel vid hämtning av rum: ${result.error}`);
     }
 
     const rooms = result.data.map((r, i) => {
       return `${i + 1}. **${r.name}** (${r.uuid})\n   Mål-temp: ${r.targetTemperature}°C | Aktiv kontroll: ${r.activeControl ? 'Ja' : 'Nej'} | Node UUID: ${r.nodeUuid}`;
     }).join('\n');
 
-    return {
-      content: [{ type: 'text', text: `🏠 Hittade ${result.count} rum:\n\n${rooms}` }]
-    };
+    return formatSuccess(`🏠 Hittade ${result.count} rum:\n\n${rooms}`);
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
@@ -189,27 +188,18 @@ server.registerTool('get_room_temperature', {
 
     const roomsResult = await client.getRooms(tuneUuid);
     if (!roomsResult.success) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av rum: ${roomsResult.error}` }],
-        isError: true
-      };
+      return formatError(`Fel vid hämtning av rum: ${roomsResult.error}`);
     }
 
     const room = roomsResult.data.find(r => r.uuid === roomUuid || r.nodeUuid === roomUuid);
     if (!room) {
-      return {
-        content: [{ type: 'text', text: `❌ Rum med UUID ${roomUuid} hittades inte i Tune-enheten ${tuneUuid}` }],
-        isError: true
-      };
+      return formatError(`Rum med UUID ${roomUuid} hittades inte i Tune-enheten ${tuneUuid}`);
     }
 
     const temp = await client.getRoomTemperature(tuneUuid, room);
 
     if (!temp.success) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av temperatur: ${temp.error}` }],
-        isError: true
-      };
+      return formatError(`Fel vid hämtning av temperatur: ${temp.error}`);
     }
 
     const current = temp.currentTemperature !== null ? `${temp.currentTemperature.toFixed(2)}°C` : 'Ingen data';
@@ -223,19 +213,14 @@ server.registerTool('get_room_temperature', {
    Min: ${temp.min !== null ? temp.min.toFixed(2) : 'N/A'}°C | Max: ${temp.max !== null ? temp.max.toFixed(2) : 'N/A'}°C
 `;
 
-    return {
-      content: [{ type: 'text', text: text.trim() }]
-    };
+    return formatSuccess(text.trim());
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
 // ---------------------------------------------------
-// Verktyg: Hämta temperaturer i alla rum
+// Verktyg: Hämta temperaturer i alla rum (parallel hämtning)
 // ---------------------------------------------------
 
 server.registerTool('get_all_room_temperatures', {
@@ -247,32 +232,32 @@ server.registerTool('get_all_room_temperatures', {
 }, async ({ tuneUuid }) => {
   try {
     const client = await createClient();
-    const result = await client.getAllRoomTemperatures(tuneUuid);
+    const roomsResult = await client.getRooms(tuneUuid);
 
-    if (!result.success) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av temperaturer: ${result.error}` }],
-        isError: true
-      };
+    if (!roomsResult.success) {
+      return formatError(`Fel vid hämtning av rum: ${roomsResult.error}`);
     }
 
-    const temps = result.data.map((t, i) => {
-      const current = t.currentTemperature !== null ? `${t.currentTemperature.toFixed(2)}°C` : 'Ingen data';
-      const target = t.targetTemperature !== undefined ? `${t.targetTemperature}°C` : 'Okänt';
-      const diff = t.currentTemperature !== null && t.targetTemperature !== undefined
-        ? (t.currentTemperature - t.targetTemperature).toFixed(1)
+    // Hämta temperaturer för alla rum parallellt
+    const tempPromises = roomsResult.data.map(room => client.getRoomTemperature(tuneUuid, room));
+    const tempResults = await Promise.all(tempPromises);
+
+    const temps = tempResults.map((temp, i) => {
+      const room = roomsResult.data[i];
+      if (!temp.success) {
+        return `${i + 1}. **${room.name || 'Okänt rum'}**\n   Aktuell: Fel - ${temp.error}\n   Mål: ${room.targetTemperature}°C`;
+      }
+      const current = temp.currentTemperature !== null ? `${temp.currentTemperature.toFixed(2)}°C` : 'Ingen data';
+      const target = temp.targetTemperature !== undefined ? `${temp.targetTemperature}°C` : 'Okänt';
+      const diff = temp.currentTemperature !== null && temp.targetTemperature !== undefined
+        ? (temp.currentTemperature - temp.targetTemperature).toFixed(1)
         : 'N/A';
-      return `${i + 1}. **${t.room}**\n   Aktuell: ${current} | Mål: ${target}°C | Avvikelse: ${diff}°C\n   Tid: ${t.time || 'Okänt'} CET | Har värde: ${t.hasValue ? 'Ja' : 'Nej'}`;
+      return `${i + 1}. **${temp.room}**\n   Aktuell: ${current} | Mål: ${target}°C | Avvikelse: ${diff}°C\n   Tid: ${temp.time || 'Okänt'} CET | Har värde: ${temp.hasValue ? 'Ja' : 'Nej'}`;
     }).join('\n\n');
 
-    return {
-      content: [{ type: 'text', text: `🌡️ Temperaturer i alla rum (tidzon: Europe/Stockholm):\n\n${temps}` }]
-    };
+    return formatSuccess(`🌡️ Temperaturer i alla rum (tidzon: ${DEFAULT_TIMEZONE}):\n\n${temps}`);
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
@@ -305,24 +290,16 @@ server.registerTool('get_measurements', {
     });
 
     if (!result.success) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av mätvärden: ${result.error}` }],
-        isError: true
-      };
+      return formatError(`Fel vid hämtning av mätvärden: ${result.error}`);
     }
 
     const measurements = result.data.map((m, i) => {
       return `${i + 1}. ${m.time}: ${m.value} (min: ${m.min}, max: ${m.max}, har värde: ${m.hasValue ? 'Ja' : 'Nej'})`;
     }).join('\n');
 
-    return {
-      content: [{ type: 'text', text: `📊 Mätvärden (${result.data.length} poster) för typ ${type}:\n\n${measurements}` }]
-    };
+    return formatSuccess(`📊 Mätvärden (${result.data.length} poster) för typ ${type}:\n\n${measurements}`);
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
@@ -343,22 +320,14 @@ server.registerTool('get_measurement_types', {
     const result = await client.getMeasurementTypes(tuneUuid, nodeUuid);
 
     if (!result.success) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av mätningstyper: ${result.error}` }],
-        isError: true
-      };
+      return formatError(`Fel vid hämtning av mätningstyper: ${result.error}`);
     }
 
     const types = result.data.map((t, i) => `${i + 1}. ${t}`).join('\n');
 
-    return {
-      content: [{ type: 'text', text: `📋 Tillgängliga mätningstyper:\n\n${types}` }]
-    };
+    return formatSuccess(`📋 Tillgängliga mätningstyper:\n\n${types}`);
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
@@ -378,32 +347,21 @@ server.registerTool('get_latest_measurement', {
 }, async ({ tuneUuid, nodeUuid, type }) => {
   try {
     const client = await createClient();
-    const response = await client.httpClient.get(
-      `/tunes/${tuneUuid}/measurements/${nodeUuid}/latest`,
-      { params: { type } }
-    );
+    const result = await client.getLatestMeasurement(tuneUuid, nodeUuid, type);
 
-    if (response.status !== 200) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av senaste mätvärde: HTTP ${response.status}` }],
-        isError: true
-      };
+    if (!result.success) {
+      return formatError(`Fel vid hämtning av senaste mätvärde: ${result.error}`);
     }
 
-    const m = response.data;
-    return {
-      content: [{ type: 'text', text: `
+    const m = result.data;
+    return formatSuccess(`
 📊 Senaste mätvärde för ${type}:
    Värde: ${m.value}
    Tid: ${m.time}
    Har värde: ${m.hasValue}
-`.trim() }]
-    };
+`.trim());
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
@@ -421,22 +379,14 @@ server.registerTool('get_price_areas', {
     const result = await client.getPriceAreas();
 
     if (!result.success) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av prisområden: ${result.error}` }],
-        isError: true
-      };
+      return formatError(`Fel vid hämtning av prisområden: ${result.error}`);
     }
 
     const areas = result.data.map((a, i) => `${i + 1}. ${a.name || a.uid} (${a.country || ''}, ${a.currency || ''})`).join('\n');
 
-    return {
-      content: [{ type: 'text', text: `💰 Hittade ${result.count} prisområde(n):\n\n${areas}` }]
-    };
+    return formatSuccess(`💰 Hittade ${result.count} prisområde(n):\n\n${areas}`);
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
@@ -456,24 +406,16 @@ server.registerTool('get_schedules', {
     const result = await client.getSchedules(tuneUuid);
 
     if (!result.success) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av scheman: ${result.error}` }],
-        isError: true
-      };
+      return formatError(`Fel vid hämtning av scheman: ${result.error}`);
     }
 
     const schedules = result.data.map((s, i) => {
       return `${i + 1}. **${s.name || 'Schema'}** (${s.uuid})\n   Start: ${s.startTime} | Slut: ${s.endTime}\n   Lägsta setpoint: ${s.lowestSetpoint}°C | Auto Tune: ${s.autoTune ? 'Ja' : 'Nej'}`;
     }).join('\n\n');
 
-    return {
-      content: [{ type: 'text', text: `📅 Scheman (${result.count}):\n\n${schedules}` }]
-    };
+    return formatSuccess(`📅 Scheman (${result.count}):\n\n${schedules}`);
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
@@ -490,28 +432,20 @@ server.registerTool('get_control_settings', {
 }, async ({ tuneUuid }) => {
   try {
     const client = await createClient();
-    const response = await client.httpClient.get(`/tunes/${tuneUuid}/controlsettings`);
+    const result = await client.getControlSettings(tuneUuid);
 
-    if (response.status !== 200) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av kontrollinställningar: HTTP ${response.status}` }],
-        isError: true
-      };
+    if (!result.success) {
+      return formatError(`Fel vid hämtning av kontrollinställningar: ${result.error}`);
     }
 
-    const s = response.data;
-    return {
-      content: [{ type: 'text', text: `
+    const s = result.data;
+    return formatSuccess(`
 ⚙️ Kontrollinställningar:
    Kontrollera efter spotpris: ${s.controlOnSpotPrice ? 'Ja' : 'Nej'}
    Prisfaktorindex: ${s.spotPriceFactorIndex} (0-100, hur aggressivt systemet tar hänsyn till priset)
-`.trim() }]
-    };
+`.trim());
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
@@ -528,27 +462,19 @@ server.registerTool('get_node_status', {
 }, async ({ tuneUuid }) => {
   try {
     const client = await createClient();
-    const response = await client.httpClient.get(`/tunes/${tuneUuid}/nodestatus`);
+    const result = await client.getNodeStatus(tuneUuid);
 
-    if (response.status !== 200) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid hämtning av nodstatus: HTTP ${response.status}` }],
-        isError: true
-      };
+    if (!result.success) {
+      return formatError(`Fel vid hämtning av nodstatus: ${result.error}`);
     }
 
-    const nodes = response.data.map((n, i) => {
+    const nodes = result.data.map((n, i) => {
       return `${i + 1}. Nod ${n.nodeUuid}\n   Batteri: ${n.battery}/${n.maxBattery} | Radiostyrka: ${n.radioStatus}/${n.maxRadioStatus} | Ansluten: ${n.isConnected ? 'Ja' : 'Nej'}`;
     }).join('\n\n');
 
-    return {
-      content: [{ type: 'text', text: `📡 Nodstatus (${response.data.length} noder):\n\n${nodes}` }]
-    };
+    return formatSuccess(`📡 Nodstatus (${result.count} noder):\n\n${nodes}`);
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 
@@ -562,42 +488,28 @@ server.registerTool('set_room_temperature', {
   inputSchema: z.object({
     tuneUuid: z.string().describe('UUID för Tune-enheten'),
     roomUuid: z.string().describe('UUID för rummet'),
-    targetTemperature: z.number().describe('Måltemperatur i grader Celsius'),
+    targetTemperature: z.number().min(-10).max(35).describe('Måltemperatur i grader Celsius (-10 till 35°C)'),
     activeControl: z.boolean().default(true).describe('Om rummet ska tas som indata till temperaturreglering')
   })
 }, async ({ tuneUuid, roomUuid, targetTemperature, activeControl }) => {
   try {
     const client = await createClient();
-    const response = await client.httpClient.put(
-      `/tunes/${tuneUuid}/rooms/${roomUuid}`,
-      {
-        targetTemperature,
-        activeControl
-      }
-    );
+    const result = await client.setRoomTargetTemperature(tuneUuid, roomUuid, targetTemperature, activeControl);
 
-    if (response.status !== 200) {
-      return {
-        content: [{ type: 'text', text: `❌ Fel vid temperaturändring: HTTP ${response.status}` }],
-        isError: true
-      };
+    if (!result.success) {
+      return formatError(`Fel vid temperaturändring: ${result.error}`);
     }
 
-    const r = response.data;
-    return {
-      content: [{ type: 'text', text: `
+    const r = result.data;
+    return formatSuccess(`
 ✅ Måltemperatur uppdaterad för rum ${r.name || roomUuid}:
    Ny måltemperatur: ${r.targetTemperature}°C
    Aktiv kontroll: ${r.activeControl ? 'Ja' : 'Nej'}
    
 ⚠️ Observera: Det kan ta många timmar för ett vattenburet värmesystem att stabilisera sig kring ett nytt måltemperaturvärde.
-`.trim() }]
-    };
+`.trim());
   } catch (error) {
-    return {
-      content: [{ type: 'text', text: `❌ Fel: ${error.message}` }],
-      isError: true
-    };
+    return formatError(`Fel: ${error.message}`);
   }
 });
 

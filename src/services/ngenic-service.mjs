@@ -66,6 +66,32 @@ class NgenicService {
       headers: headers,
       timeout: 30000
     });
+
+    // Retry interceptor for rate limiting (429)
+    this.httpClient.interceptors.response.use(
+      response => response,
+      async error => {
+        const config = error.config;
+        if (!config) return Promise.reject(error);
+
+        // Only retry on 429 and max 1 retry
+        if (error.response?.status === 429 && !config.__retryCount) {
+          config.__retryCount = 1;
+          
+          // Get retry-after header or default to 60 seconds
+          const retryAfter = error.response.headers['retry-after'] 
+            ? parseInt(error.response.headers['retry-after'], 10) 
+            : 60;
+          
+          // Wait before retrying
+          await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
+          
+          return this.httpClient.request(config);
+        }
+        
+        return Promise.reject(error);
+      }
+    );
   }
 
   // ============================================================
@@ -413,10 +439,11 @@ class NgenicService {
 
   /**
    * Tidszon som används för alla datetime-presentationer
+   * Konfigureras via environment variable NGENIC_TIMEZONE (default: Europe/Stockholm)
    * @type {string}
    */
   static get TIMEZONE() {
-    return 'Europe/Stockholm';
+    return process.env.NGENIC_TIMEZONE || 'Europe/Stockholm';
   }
 
   /**
@@ -481,7 +508,7 @@ class NgenicService {
         hour12: false,
         timeZoneName: 'short'
       }).format(date);
-    } catch (e) {
+    } catch {
       return isoTime;
     }
   }
@@ -574,17 +601,125 @@ class NgenicService {
   }
 
   /**
+   * Hämta fullständig information om en Tune-enhet
+   * @param {string} tuneUuid - Tune UUID
+   * @returns {Promise<Object>} Tune-enhet med fullständig info
+   */
+  async getTuneDetails(tuneUuid) {
+    if (!tuneUuid) {
+      return { success: false, error: 'tuneUuid är obligatoriskt' };
+    }
+    
+    try {
+      const response = await this.httpClient.get(`/tunes/${tuneUuid}`);
+      
+      return {
+        success: true,
+        statusCode: response.status,
+        data: response.data
+      };
+    } catch (error) {
+      return this._handleError(error);
+    }
+  }
+
+  /**
+   * Hämta kontrollinställningar för en Tune-enhet
+   * @param {string} tuneUuid - Tune UUID
+   * @returns {Promise<Object>} Kontrollinställningar
+   */
+  async getControlSettings(tuneUuid) {
+    if (!tuneUuid) {
+      return { success: false, error: 'tuneUuid är obligatoriskt' };
+    }
+    
+    try {
+      const response = await this.httpClient.get(`/tunes/${tuneUuid}/controlsettings`);
+      
+      return {
+        success: true,
+        statusCode: response.status,
+        data: response.data
+      };
+    } catch (error) {
+      return this._handleError(error);
+    }
+  }
+
+  /**
+   * Hämta nodstatus (batteri, radio) för en Tune-enhet
+   * @param {string} tuneUuid - Tune UUID
+   * @returns {Promise<Object>} Nodstatus
+   */
+  async getNodeStatus(tuneUuid) {
+    if (!tuneUuid) {
+      return { success: false, error: 'tuneUuid är obligatoriskt' };
+    }
+    
+    try {
+      const response = await this.httpClient.get(`/tunes/${tuneUuid}/nodestatus`);
+      
+      return {
+        success: true,
+        statusCode: response.status,
+        count: response.data?.length || 0,
+        data: response.data || []
+      };
+    } catch (error) {
+      return this._handleError(error);
+    }
+  }
+
+  /**
+   * Hämta senaste mätvärde för en nod
+   * @param {string} tuneUuid - Tune UUID
+   * @param {string} nodeUuid - Nod UUID
+   * @param {string} type - Mätningstyp (temperature_C, target_temperature_C, humidity_relative_percent)
+   * @returns {Promise<Object>} Senaste mätvärde
+   */
+  async getLatestMeasurement(tuneUuid, nodeUuid, type) {
+    if (!tuneUuid) {
+      return { success: false, error: 'tuneUuid är obligatoriskt' };
+    }
+    if (!nodeUuid) {
+      return { success: false, error: 'nodeUuid är obligatoriskt' };
+    }
+    if (!type) {
+      return { success: false, error: 'type är obligatoriskt' };
+    }
+    
+    try {
+      const response = await this.httpClient.get(
+        `/tunes/${tuneUuid}/measurements/${nodeUuid}/latest`,
+        { params: { type } }
+      );
+      
+      return {
+        success: true,
+        statusCode: response.status,
+        data: response.data
+      };
+    } catch (error) {
+      return this._handleError(error);
+    }
+  }
+
+  /**
    * Lista tillgängliga endpoints
    * @returns {Array} Endpoint lista
    */
   static getAvailableEndpoints() {
     return [
       { method: 'GET', path: '/tunes', description: 'Lista alla Tune-enheter' },
+      { method: 'GET', path: '/tunes/{tuneUuid}', description: 'Fullständig info för en Tune-enhet' },
       { method: 'GET', path: '/tunes/{tuneUuid}/rooms', description: 'Lista rum för en Tune' },
       { method: 'GET', path: '/tunes/{tuneUuid}/rooms?includeNodes=true', description: 'Rum med noder för en Tune' },
       { method: 'GET', path: '/tunes/{tuneUuid}/schedules', description: 'Scheman för en Tune' },
       { method: 'GET', path: '/tunes/{tuneUuid}/measurements/{nodeUuid}', description: 'Mätvärden för en specifik nod' },
       { method: 'GET', path: '/tunes/{tuneUuid}/measurements/{nodeUuid}/types', description: 'Tillgängliga mätningstyper för en nod' },
+      { method: 'GET', path: '/tunes/{tuneUuid}/measurements/{nodeUuid}/latest', description: 'Senaste mätvärde för en nod' },
+      { method: 'GET', path: '/tunes/{tuneUuid}/controlsettings', description: 'Kontrollinställningar för Tune' },
+      { method: 'GET', path: '/tunes/{tuneUuid}/nodestatus', description: 'Nodstatus (batteri, radio)' },
       { method: 'GET', path: '/priceareas', description: 'Lista alla prisområden' },
       { method: 'PUT', path: '/tunes/{tuneUuid}/rooms/{roomUuid}', description: 'Uppdatera rum (t.ex. temperatur)' },
     ];
