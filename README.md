@@ -11,8 +11,8 @@ Exposes all working Ngenic API endpoints as MCP tools, so you can control and mo
 | `get_tunes` | List all Tune devices |
 | `get_tune_details` | Full Tune info (building, control settings, rooms, schedules) |
 | `get_rooms` | List rooms for a Tune device |
-| `get_room_temperature` | Current temperature for a room (CET time) |
-| `get_all_room_temperatures` | Temperatures in all rooms |
+| `get_room_temperature` | Current temperature for a room (local time) |
+| `get_all_room_temperatures` | Temperatures in all rooms (fetched in parallel) |
 | `get_measurements` | Measurements for a node (temperature, humidity) |
 | `get_measurement_types` | Available measurement types |
 | `get_latest_measurement` | Latest measurement for a node |
@@ -63,6 +63,12 @@ Then open `.env` and add your personal access token from [developer.ngenic.se](h
 NGENIC_API_KEY=your_personal_access_token_here
 ```
 
+Optional: override the default time zone (`Europe/Stockholm`):
+
+```env
+NGENIC_TIMEZONE=Europe/Stockholm
+```
+
 ### 4. Start the server
 
 ```bash
@@ -73,15 +79,24 @@ node src/mcp/ngenic-mcp-server.js
 
 The server starts on stdio and is ready to receive MCP requests.
 
----
+## 📜 Available npm scripts
 
-### ⚙️ What to adjust after cloning
+| Script | Description |
+|--------|-------------|
+| `npm start` | Start the MCP server |
+| `npm run build` | Compile TypeScript (type-check) |
+| `npm run lint` | Run ESLint on source files |
+| `npm run lint:fix` | Run ESLint with auto-fix |
+| `npm test` | Run unit tests |
+| `npm run test:watch` | Run tests in watch mode |
+
+## ⚙️ What to adjust after cloning
 
 | Item | Where | What to change |
 |------|-------|----------------|
 | Installation path | `claude_desktop_config.json` / Cursor config | Replace `D:\AI\ngenic-mcp` with the path to the folder where you cloned this repo |
 | API key | `.env` | Replace `your_personal_access_token_here` with your real token from [developer.ngenic.se](https://developer.ngenic.se) |
-| Time zone (optional) | `src/services/ngenic-service.mjs` | Change `'Europe/Stockholm'` to your IANA time zone, e.g. `'America/New_York'` |
+| Time zone (optional) | `.env` | Add `NGENIC_TIMEZONE=Your/Timezone` (default: `Europe/Stockholm`) |
 
 ## 🔧 MCP client configuration
 
@@ -94,10 +109,7 @@ Add the following to `claude_desktop_config.json`, replacing `<path-to-ngenic-mc
   "mcpServers": {
     "ngenic": {
       "command": "node",
-      "args": ["<path-to-ngenic-mcp>\\src\\mcp\\ngenic-mcp-server.js"],
-      "env": {
-        "NGENIC_API_KEY": "your_personal_access_token_here"
-      }
+      "args": ["<path-to-ngenic-mcp>\\src\\mcp\\ngenic-mcp-server.js"]
     }
   }
 }
@@ -115,25 +127,22 @@ Add the following to `claude_desktop_config.json`, replacing `<path-to-ngenic-mc
 "args": ["/Users/YourName/projects/ngenic-mcp/src/mcp/ngenic-mcp-server.js"],
 ```
 
+> **Important:** You must update the `args` path to match the location where you cloned the repo. The path must be absolute (full path from the drive root), not relative. The API key is read from the `.env` file in the project directory.
+
 ### Cursor / VS Code
 
-Add to your MCP configuration, replacing `<path-to-ngenic-mcp>` with the absolute path to the folder where you cloned this repository:
+Add to your MCP configuration:
 
 ```json
 {
   "mcpServers": {
     "ngenic": {
       "command": "node",
-      "args": ["<path-to-ngenic-mcp>\\src\\mcp\\ngenic-mcp-server.js"],
-      "env": {
-        "NGENIC_API_KEY": "your_personal_access_token_here"
-      }
+      "args": ["<path-to-ngenic-mcp>\\src\\mcp\\ngenic-mcp-server.js"]
     }
   }
 }
 ```
-
-> **Important:** You must update the `args` path to match the location where you cloned the repo. The path must be absolute (full path from the drive root), not relative.
 
 ## 📖 Usage examples
 
@@ -160,7 +169,7 @@ With parameters:
   targetTemperature = 21.5
 ```
 
-> **Note:** It can take many hours for a water-based heating system to stabilize around a new target temperature value.
+> **Note:** It can take many hours for a water-based heating system to stabilize around a new target temperature value. Valid range is -10°C to 35°C.
 
 ### Get node status (battery, radio)
 
@@ -169,37 +178,67 @@ Use the tool: get_node_status
 With the parameter: tuneUuid = "your-tune-uuid"
 ```
 
+### Get full Tune device details
+
+```
+Use the tool: get_tune_details
+With the parameter: tuneUuid = "your-tune-uuid"
+```
+
+### Get control settings (spot price)
+
+```
+Use the tool: get_control_settings
+With the parameter: tuneUuid = "your-tune-uuid"
+```
+
+### Get latest measurement
+
+```
+Use the tool: get_latest_measurement
+With parameters:
+  tuneUuid = "your-tune-uuid"
+  nodeUuid = "your-node-uuid"
+  type = "temperature_C"
+```
+
 ## 📁 Project structure
 
 ```
 <your-installation-path>\ngenic-mcp\
 ├── .env.example          # Example environment variable file
+├── .env                  # Your local environment variables (not committed)
 ├── .gitignore            # Git ignore file
-├── .npmignore            # npm ignore file
+├── eslint.config.js      # ESLint flat config
 ├── package.json          # Project configuration and dependencies
+├── package-lock.json     # Locked dependency versions
 ├── README.md             # This file
+├── tsconfig.json         # TypeScript configuration
 ├── src\
 │   ├── mcp\
-│   │   └── ngenic-mcp-server.js   # Main MCP server
+│   │   └── ngenic-mcp-server.js   # Main MCP server (CommonJS)
 │   └── services\
-│       └── ngenic-service.mjs     # Ngenic API client (ESM)
+│       ├── ngenic-service.mjs     # Ngenic API client (JavaScript runtime)
+│       ├── ngenic-service.mts     # Ngenic API client (TypeScript source)
+│       └── ngenic-service.test.mjs # Unit tests
 ```
 
 ## ⚠️ Important information
 
 ### Time zones
-The API returns times in UTC labeled with a time zone tag (e.g. `Etc/GMT-1`). The server automatically converts to **Europe/Stockholm** (CET/CEST) via `_formatStockholmTime()`.
+
+The API returns times in UTC labeled with a time zone tag (e.g. `Etc/GMT-1`). The server automatically converts to your configured time zone via `_formatStockholmTime()`.
 
 #### Adjust to your own time zone
-If you are located outside Sweden and want times displayed in your local time zone instead, change the `TIMEZONE` constant in `src/services/ngenic-service.mjs`:
 
-```js
-static get TIMEZONE() {
-  return 'Europe/Stockholm'; // ← change to your IANA time zone, e.g. 'America/New_York' or 'Asia/Tokyo'
-}
+If you are located outside Sweden and want times displayed in your local time zone instead, set `NGENIC_TIMEZONE` in your `.env` file:
+
+```env
+NGENIC_TIMEZONE=America/New_York
 ```
 
 Valid IANA time zone names include:
+- `Europe/Stockholm` (CET/CEST) – default
 - `America/New_York` (Eastern Time)
 - `America/Chicago` (Central Time)
 - `America/Denver` (Mountain Time)
@@ -211,14 +250,23 @@ Valid IANA time zone names include:
 
 You can find the full list of IANA time zone names in the [IANA Time Zone Database](https://www.iana.org/time-zones).
 
-### Rate limiting
+### Rate limiting & retry logic
+
 Ngenic Tune API applies rate limiting per IP address and user account. Rate limits are applied both per minute and per hour. See `X-RateLimit` headers in responses.
 
+The server includes automatic retry logic for HTTP 429 (Too Many Requests). It reads the `retry-after` header from the response and waits the specified number of seconds before retrying once.
+
 ### Polling frequency
+
 Tune system nodes generally report data in **five-minute intervals**. There is no point in polling the API at a higher frequency.
 
 ### Temperature changes
+
 It can take many hours for a water-based heating system to stabilize around a new target temperature value.
+
+### TypeScript
+
+The service layer is written in TypeScript (`src/services/ngenic-service.mts`) and compiled to JavaScript at runtime. The MCP server (`src/mcp/ngenic-mcp-server.js`) imports the compiled service. Use `npm run build` to type-check without emitting.
 
 ## 🔐 Security
 
@@ -232,13 +280,34 @@ Official Ngenic documentation: https://developer.ngenic.se/
 
 ## 🛠️ Development
 
-The server is written in vanilla JavaScript (CommonJS) and uses:
+The server is written in vanilla JavaScript (CommonJS) and TypeScript and uses:
+
 - `@modelcontextprotocol/sdk` – MCP protocol implementation
 - `axios` – HTTP client
 - `dotenv` – Environment variable handling
 - `zod` – Input validation for MCP tools
+- `typescript` – Type definitions and type-checking
+- `eslint` – Linting
+- `node:test` – Built-in test runner
 
-A custom ESM version of `NgenicService` exists in `src/services/ngenic-service.mjs` for compatibility with the MCP SDK.
+### Code quality
+
+```bash
+# Type-check
+npm run build
+
+# Lint
+npm run lint
+
+# Lint with auto-fix
+npm run lint:fix
+
+# Run tests
+npm test
+
+# Run tests in watch mode
+npm run test:watch
+```
 
 ---
 
