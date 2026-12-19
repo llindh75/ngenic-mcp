@@ -31,6 +31,49 @@ const { z } = require('zod');
 const DEFAULT_TIMEZONE = 'Europe/Stockholm';
 
 // ---------------------------------------------------
+// Alla mätningstyper som stöds av Ngenic API
+// ---------------------------------------------------
+
+const MEASUREMENT_TYPES = [
+  'temperature_C',
+  'target_temperature_C',
+  'humidity_relative_percent',
+  'power_kW',
+  'produced_power_kW',
+  'energy_kWH',
+  'produced_energy_kWH',
+  'L1_current_A',
+  'L2_current_A',
+  'L3_current_A',
+  'L1_voltage_V',
+  'L2_voltage_V',
+  'L3_voltage_V',
+  'flow_litre_per_hour',
+  'inlet_flow_temperature_C',
+  'return_temperature_C'
+];
+
+// Enhet per mätningstyp för snyggare utskrift
+const MEASUREMENT_UNITS = {
+  temperature_C: ' °C',
+  target_temperature_C: ' °C',
+  humidity_relative_percent: ' %',
+  power_kW: ' kW',
+  produced_power_kW: ' kW',
+  energy_kWH: ' kWh',
+  produced_energy_kWH: ' kWh',
+  L1_current_A: ' A',
+  L2_current_A: ' A',
+  L3_current_A: ' A',
+  L1_voltage_V: ' V',
+  L2_voltage_V: ' V',
+  L3_voltage_V: ' V',
+  flow_litre_per_hour: ' l/h',
+  inlet_flow_temperature_C: ' °C',
+  return_temperature_C: ' °C'
+};
+
+// ---------------------------------------------------
 // Skapa MCP-server
 // ---------------------------------------------------
 
@@ -47,7 +90,7 @@ let _cachedClient = null;
 
 async function createClient() {
   if (!_cachedClient) {
-    const mod = await import('../services/ngenic-service.mts');
+    const mod = await import('../services/ngenic-service.mjs');
     const NgenicService = mod.default;
     _cachedClient = new NgenicService();
   }
@@ -267,11 +310,11 @@ server.registerTool('get_all_room_temperatures', {
 
 server.registerTool('get_measurements', {
   title: 'Hämta mätvärden',
-  description: 'Hämtar mätvärden (temperatur, fuktighet etc.) för en specifik nod under en tidsperiod. Alla tider anges i ISO 8601-format.',
+  description: 'Hämtar mätvärden (temperatur, fuktighet, elförbrukning, spänning, ström etc.) för en specifik nod under en tidsperiod. Alla tider anges i ISO 8601-format.',
   inputSchema: z.object({
     tuneUuid: z.string().describe('UUID för Tune-enheten'),
     nodeUuid: z.string().describe('UUID för noden (sensor)'),
-    type: z.enum(['temperature_C', 'target_temperature_C', 'humidity_relative_percent'])
+    type: z.enum(MEASUREMENT_TYPES)
       .describe('Mätningstyp'),
     period: z.enum(['PT5M', 'PT1H', 'PT48H', 'P1D', 'P30D'])
       .default('PT1H')
@@ -293,11 +336,12 @@ server.registerTool('get_measurements', {
       return formatError(`Fel vid hämtning av mätvärden: ${result.error}`);
     }
 
+    const unit = MEASUREMENT_UNITS[type] || '';
     const measurements = result.data.map((m, i) => {
-      return `${i + 1}. ${m.time}: ${m.value} (min: ${m.min}, max: ${m.max}, har värde: ${m.hasValue ? 'Ja' : 'Nej'})`;
+      return `${i + 1}. ${m.time}: ${m.value}${unit} (min: ${m.min !== null ? m.min + unit : 'N/A'}, max: ${m.max !== null ? m.max + unit : 'N/A'}, har värde: ${m.hasValue ? 'Ja' : 'Nej'})`;
     }).join('\n');
 
-    return formatSuccess(`📊 Mätvärden (${result.data.length} poster) för typ ${type}:\n\n${measurements}`);
+    return formatSuccess(`📊 Mätvärden (${result.data.length} poster) för typ ${type}${unit}:\n\n${measurements}`);
   } catch (error) {
     return formatError(`Fel: ${error.message}`);
   }
@@ -341,7 +385,7 @@ server.registerTool('get_latest_measurement', {
   inputSchema: z.object({
     tuneUuid: z.string().describe('UUID för Tune-enheten'),
     nodeUuid: z.string().describe('UUID för noden (sensor)'),
-    type: z.enum(['temperature_C', 'target_temperature_C', 'humidity_relative_percent'])
+    type: z.enum(MEASUREMENT_TYPES)
       .describe('Mätningstyp')
   })
 }, async ({ tuneUuid, nodeUuid, type }) => {
@@ -353,10 +397,11 @@ server.registerTool('get_latest_measurement', {
       return formatError(`Fel vid hämtning av senaste mätvärde: ${result.error}`);
     }
 
+    const unit = MEASUREMENT_UNITS[type] || '';
     const m = result.data;
     return formatSuccess(`
-📊 Senaste mätvärde för ${type}:
-   Värde: ${m.value}
+📊 Senaste mätvärde för ${type}${unit}:
+   Värde: ${m.value}${unit}
    Tid: ${m.time}
    Har värde: ${m.hasValue}
 `.trim());
