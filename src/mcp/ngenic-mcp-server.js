@@ -167,7 +167,7 @@ server.registerTool('get_tunes', {
 
 server.registerTool('get_tune_details', {
   title: 'Hämta Tune-enhet (fullständig info)',
-  description: 'Hämtar fullständig information om en Tune-enhet, inklusive byggnad, kontrollinställningar, gateway, rum, scheman och användare.',
+  description: 'Hämtar fullständig information om en Tune-enhet, inklusive byggnad, värmesystem, kontrollinställningar, gateway, rum, scheman, plats och användare.',
   inputSchema: z.object({
     tuneUuid: z.string().describe('UUID för Tune-enheten')
   })
@@ -181,6 +181,70 @@ server.registerTool('get_tune_details', {
     }
 
     const t = result.data;
+
+    // Byggnadsinformation
+    const b = t.buildingInfo || {};
+    const byggnadText = `
+🏗️ Byggnad:
+   Anläggnings-ID: ${b.facilityId || 'Ej angivet'}
+   Byggår: ${b.constructionYear || 'Ej angivet'}
+   Uppvärmd area: ${b.heatedAreaSqM || 'Ej angivet'} kvm
+   Boyta: ${b.livingAreaSqM || 'Ej angivet'} kvm
+   Icke-bostadsarea: ${b.nonResidentialAreaSqM || 'Ej angivet'} kvm
+   Huvudsäkring: ${b.mainFuseSize || 'Ej angivet'} A
+   Årlig energiförbrukning: ${b.yearlyEnergyConsumption || 'Ej angivet'} kWh
+   Årlig energikostnad: ${b.yearlyEnergyCost || 'Ej angivet'} kr
+   Har golvvärme: ${b.hasFloorHeating ? 'Ja' : 'Nej'}
+   Har radiatorer: ${b.hasRadiators ? 'Ja' : 'Nej'}
+   Godkänd förbrukningsinsamling: ${b.hasApprovedConsumptionDataFetching ? 'Ja' : 'Nej'}
+`;
+
+    // Värmesystem
+    const hs = t.heatSystem || {};
+    const varmeSystemText = `
+🔥 Värmesystem:
+   Tillverkare: ${hs.manufacturer || 'Ej angivet'}
+   Modell: ${hs.modelName || 'Ej angivet'}
+   Typ: ${hs.type || 'Ej angivet'}
+   Är fjärrvärme: ${hs.isDistrictHeating ? 'Ja' : 'Nej'}
+   Värmepump UUID: ${hs.heatSystemUuid || 'Ej angivet'}
+`;
+
+    // Plats
+    const loc = t.location || {};
+    const platsText = `
+📍 Plats:
+   Adress: ${loc.address || 'Ej angivet'}
+   Postnr: ${loc.zipCode || 'Ej angivet'}
+   Stad: ${loc.city || 'Ej angivet'}
+   Land: ${loc.countryCode || 'Ej angivet'}
+   Valuta: ${loc.currencyCode || 'Ej angivet'}
+   Latitud: ${loc.latitude || 'Ej angivet'}
+   Longitud: ${loc.longitude || 'Ej angivet'}
+   Tidszon: ${loc.timeZoneName || 'Ej angivet'}
+`;
+
+    // Gateway
+    const g = t.gateway || {};
+    const gwDevices = g.device || {};
+    const gatewayText = `
+🌐 Gateway:
+   UUID: ${g.uuid || 'Ej angivet'}
+   Aktiv: ${g.active ? 'Ja' : 'Nej'}
+   Typ: ${g.type || 'Ej angivet'}
+   Enhet UUID: ${gwDevices.uuid || 'Ej angivet'}
+   Enhet typ: ${gwDevices.type || 'Ej angivet'}
+   Ansluten: ${gwDevices.isConnected ? 'Ja' : 'Nej'}
+   Senast ansluten: ${gwDevices.lastTimeConnected || 'Ej angivet'}
+   Barnenheter: ${g.children?.length || 0}
+`;
+
+    // Användare
+    const usersText = `
+👥 Användare (${t.tuneUsers?.length || 0}):
+${t.tuneUsers?.map((u, i) => `   ${i + 1}. ${u.name} (${u.userName}) - ${u.isPrincipal ? 'Huvudanvändare' : 'Användare'} - ${u.isBlocked ? 'Blockerad' : 'Aktiv'}`).join('\n') || '   Inga användare'}
+`;
+
     const text = `
 🏠 **Tune-enhet: ${t.name}**
    UUID: ${t.uuid}
@@ -189,16 +253,27 @@ server.registerTool('get_tune_details', {
    Nätverksansluten: ${t.isNetworkConnected ? 'Ja' : 'Nej'}
    Rum som styr systemet: ${t.roomToControlUuid || 'Inte satt'}
    Installationsdatum: ${t.dateInstalled}
-   
+   Skapad: ${t.dateCreated || 'Ej angivet'}
+   Senast ändrad: ${t.dateModified || 'Ej angivet'}
+
+${byggnadText}
+${varmeSystemText}
+${platsText}
+${gatewayText}
+
 ⚙️ Kontrollinställningar:
    Kontrollera efter spotpris: ${t.controlSettings?.controlOnSpotPrice ? 'Ja' : 'Nej'}
    Prisfaktorindex: ${t.controlSettings?.spotPriceFactorIndex || 'N/A'}
-   
+   Kontrollera efter användardefinerade kontroller: ${t.controlSettings?.controlOnUserDefinedControls ? 'Ja' : 'Nej'}
+
 🏠 Rum (${t.rooms?.length || 0}):
 ${t.rooms?.map((r, i) => `   ${i + 1}. ${r.name} (${r.uuid}) - mål-temp: ${r.targetTemperature}°C, aktiv: ${r.activeControl ? 'Ja' : 'Nej'}`).join('\n') || '   Inga rum'}
-   
+
 📊 Scheman (${t.setpointSchedules?.length || 0}):
-${t.setpointSchedules?.map((s, i) => `   ${i + 1}. ${s.name} (${s.startTime} → ${s.endTime}, lägsta: ${s.lowestSetpoint}°C)`).join('\n') || '   Inga scheman'}
+${t.setpointSchedules?.map((s, i) => `   ${i + 1}. ${s.name || 'Schema'} (${s.uuid}) - Start: ${s.startTime} - Slut: ${s.endTime}, lägsta: ${s.lowestSetpoint}°C, Auto Tune: ${s.autoTune ? 'Ja' : 'Nej'}`).join('\n') || '   Inga scheman'}
+
+${usersText}
+🏷️ Etiketter: ${t.labels?.length || 0}
 `;
 
     return formatSuccess(text.trim());
