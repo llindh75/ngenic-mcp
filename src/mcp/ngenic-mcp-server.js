@@ -52,7 +52,10 @@ const MEASUREMENT_TYPES = [
   'L3_voltage_V',
   'flow_litre_per_hour',
   'inlet_flow_temperature_C',
-  'return_temperature_C'
+  'return_temperature_C',
+  'control_value_C',
+  'process_value_C',
+  'setpoint_value_C'
 ];
 
 // Enhet per mätningstyp för snyggare utskrift
@@ -72,7 +75,10 @@ const MEASUREMENT_UNITS = {
   L3_voltage_V: ' V',
   flow_litre_per_hour: ' l/h',
   inlet_flow_temperature_C: ' °C',
-  return_temperature_C: ' °C'
+  return_temperature_C: ' °C',
+  control_value_C: ' °C',
+  process_value_C: ' °C',
+  setpoint_value_C: ' °C'
 };
 
 // ---------------------------------------------------

@@ -263,7 +263,7 @@ With parameters:
   type = "power_kW"
 ```
 
-Supported types: `temperature_C`, `target_temperature_C`, `humidity_relative_percent`, `power_kW`, `produced_power_kW`, `energy_kWH`, `produced_energy_kWH`, `L1_current_A`, `L2_current_A`, `L3_current_A`, `L1_voltage_V`, `L2_voltage_V`, `L3_voltage_V`, `flow_litre_per_hour`, `inlet_flow_temperature_C`, `return_temperature_C`.
+Supported types: `temperature_C`, `target_temperature_C`, `humidity_relative_percent`, `power_kW`, `produced_power_kW`, `energy_kWH`, `produced_energy_kWH`, `L1_current_A`, `L2_current_A`, `L3_current_A`, `L1_voltage_V`, `L2_voltage_V`, `L3_voltage_V`, `flow_litre_per_hour`, `inlet_flow_temperature_C`, `return_temperature_C`, `control_value_C`, `process_value_C`, `setpoint_value_C`.
 
 ## 📁 Project structure
 
