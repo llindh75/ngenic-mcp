@@ -4,16 +4,18 @@ A Model Context Protocol (MCP) server for the Ngenic Tune API – smart thermost
 
 Exposes all working Ngenic API endpoints as MCP tools, so you can control and monitor your Tune heating system from MCP-compatible clients (e.g. Claude Desktop, Cursor, etc.).
 
-## 📋 Features (13 tools)
+## 📋 Features (15 tools)
 
 | Tool | Description |
 |------|-------------|
 | `get_tunes` | List all Tune devices |
 | `get_tune_details` | Full Tune info (building, control settings, rooms, schedules) |
 | `get_rooms` | List rooms for a Tune device |
+| `get_all_nodes` | List all nodes/sensors (not just room-linked) |
 | `get_room_temperature` | Current temperature for a room (local time) |
 | `get_all_room_temperatures` | Temperatures in all rooms (fetched in parallel) |
-| `get_measurements` | Measurements for a node (temperature, humidity) |
+| `get_node_measurement` | Latest measurement for any node and type (temperature, power, current, voltage, energy) |
+| `get_measurements` | Measurements for a node (temperature, humidity, electricity, voltage, current) |
 | `get_measurement_types` | Available measurement types |
 | `get_latest_measurement` | Latest measurement for a node |
 | `get_price_areas` | List all price areas |
@@ -127,7 +129,47 @@ Add the following to `claude_desktop_config.json`, replacing `<path-to-ngenic-mc
 "args": ["/Users/YourName/projects/ngenic-mcp/src/mcp/ngenic-mcp-server.js"],
 ```
 
-> **Important:** You must update the `args` path to match the location where you cloned the repo. The path must be absolute (full path from the drive root), not relative. The API key is read from the `.env` file in the project directory.
+> **Important:** You must update the `args` path to match the location where you cloned the repo. The path must be absolute (full path from the drive root), not relative.
+
+#### Alternative: Configure API key directly in MCP client config (without .env file)
+
+If the `.env` solution does not work, you can instead specify `NGENIC_API_KEY` directly in the MCP client configuration under `env`:
+
+**Claude Desktop (with API key in env):**
+
+```json
+{
+  "mcpServers": {
+    "ngenic": {
+      "command": "node",
+      "args": ["<path-to-ngenic-mcp>\\src\\mcp\\ngenic-mcp-server.js"],
+      "env": {
+        "NGENIC_API_KEY": "your_personal_access_token_here",
+        "NGENIC_TIMEZONE": "Europe/Stockholm"
+      }
+    }
+  }
+}
+```
+
+**Cursor / VS Code (with API key in env):**
+
+```json
+{
+  "mcpServers": {
+    "ngenic": {
+      "command": "node",
+      "args": ["<path-to-ngenic-mcp>\\src\\mcp\\ngenic-mcp-server.js"],
+      "env": {
+        "NGENIC_API_KEY": "your_personal_access_token_here",
+        "NGENIC_TIMEZONE": "Europe/Stockholm"
+      }
+    }
+  }
+}
+```
+
+> **Tip:** Replace `your_personal_access_token_here` with your real token from [developer.ngenic.se](https://developer.ngenic.se). If you specify the key both in `.env` and in `env`, the MCP client configuration takes precedence.
 
 ### Cursor / VS Code
 
@@ -201,6 +243,27 @@ With parameters:
   nodeUuid = "your-node-uuid"
   type = "temperature_C"
 ```
+
+### List all nodes (including non-room sensors)
+
+```
+Use the tool: get_all_nodes
+With the parameter: tuneUuid = "your-tune-uuid"
+```
+
+Lists all nodes/sensors in the system, including those not linked to a room (e.g. heat pump controller, electricity tracker).
+
+### Get measurement for any node and type
+
+```
+Use the tool: get_node_measurement
+With parameters:
+  tuneUuid = "your-tune-uuid"
+  nodeUuid = "your-node-uuid"
+  type = "power_kW"
+```
+
+Supported types: `temperature_C`, `target_temperature_C`, `humidity_relative_percent`, `power_kW`, `produced_power_kW`, `energy_kWH`, `produced_energy_kWH`, `L1_current_A`, `L2_current_A`, `L3_current_A`, `L1_voltage_V`, `L2_voltage_V`, `L3_voltage_V`, `flow_litre_per_hour`, `inlet_flow_temperature_C`, `return_temperature_C`.
 
 ## 📁 Project structure
 
