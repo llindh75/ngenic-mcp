@@ -304,18 +304,50 @@ server.registerTool('get_all_nodes', {
 
 server.registerTool('get_node_measurement', {
   title: 'Hämta nodmätvärde',
-  description: 'Hämtar senaste mätvärdet för valfri nod och valfri mätningstyp (t.ex. temperatur, effekt, ström, spänning, energi). Tiden presenteras i Stockholm-tid (CET).',
+  description: 'Hämtar senaste mätvärdet för valfri nod och valfri mätningstyp (t.ex. temperatur, effekt, ström, spänning, energi, styrvärde, processtemperatur, setpoint). Tiden presenteras i Stockholm-tid (CET). Om "senaste mätvärde" inte stöds för den valda typen, hämtas istället det senaste värdet från historiska mätvärden.',
   inputSchema: z.object({
     tuneUuid: z.string().describe('UUID för Tune-enheten'),
     nodeUuid: z.string().describe('UUID för noden (sensor)'),
     type: z.enum(MEASUREMENT_TYPES)
-      .describe('Mätningstyp (t.ex. temperature_C, power_kW, energy_kWH, L2_current_A)')
+      .describe('Mätningstyp (t.ex. temperature_C, power_kW, energy_kWH, control_value_C, process_value_C, setpoint_value_C)')
   })
 }, async ({ tuneUuid, nodeUuid, type }) => {
   try {
     const client = await createClient();
 
-    const result = await client.getLatestMeasurement(tuneUuid, nodeUuid, type);
+    // Försök först med "senaste mätvärde"
+    let result = await client.getLatestMeasurement(tuneUuid, nodeUuid, type);
+
+    // Om typen inte stöds för "senaste", falla tillbaka på historiska mätvärden
+    if (!result.success && result.error && result.error.includes('not supported for latest')) {
+      const now = new Date();
+      const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+      const histResult = await client.getMeasurements(tuneUuid, nodeUuid, {
+        type,
+        period: 'PT1H',
+        from: client._toStockholmISO(oneHourAgo),
+        to: client._toStockholmISO(now)
+      });
+
+      if (!histResult.success) {
+        return formatError(`Fel vid hämtning av mätvärde: ${result.error}`);
+      }
+
+      const measurements = histResult.data || [];
+      if (measurements.length === 0) {
+        return formatError(`Inga mätvärden hittades för typ ${type} under senaste timmen`);
+      }
+
+      const latest = measurements[measurements.length - 1];
+      const unit = MEASUREMENT_UNITS[type] || '';
+      return formatSuccess(`
+📊 Senaste mätvärde för nod ${nodeUuid} (${type}${unit}) [från historik]:
+   Värde: ${latest.value}${unit}
+   Tid: ${client._formatStockholmTime(latest.time)}
+   Har värde: ${latest.hasValue}
+   Min: ${latest.min !== null ? latest.min + unit : 'N/A'} | Max: ${latest.max !== null ? latest.max + unit : 'N/A'}
+`.trim());
+    }
 
     if (!result.success) {
       return formatError(`Fel vid hämtning av mätvärde: ${result.error}`);
