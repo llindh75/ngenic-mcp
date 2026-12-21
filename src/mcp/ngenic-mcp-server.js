@@ -11,6 +11,8 @@
  * - get_tunes
  * - get_tune_details
  * - get_rooms
+ * - get_all_nodes          ← NY: Alla noder/givare (inte bara rum)
+ * - get_node_measurement   ← NY: Alla mätvärden för valfri nod och typ
  * - get_room_temperature
  * - get_all_room_temperatures
  * - get_measurements
@@ -209,6 +211,118 @@ server.registerTool('get_rooms', {
     }).join('\n');
 
     return formatSuccess(`🏠 Hittade ${result.count} rum:\n\n${rooms}`);
+  } catch (error) {
+    return formatError(`Fel: ${error.message}`);
+  }
+});
+
+// ---------------------------------------------------
+// Verktyg: Lista alla noder i en Tune-enhet (alla givare, inte bara rum)
+// ---------------------------------------------------
+
+server.registerTool('get_all_nodes', {
+  title: 'Lista alla noder',
+  description: 'Hämtar alla noder/givare i en Tune-enhet, inklusive de som inte är kopplade till ett rum (t.ex. värmepumpstyrening, elförbrukningstracker). Returnerar node UUID, typ, anslutningsstatus, batteri och radiostyrka.',
+  inputSchema: z.object({
+    tuneUuid: z.string().describe('UUID för Tune-enheten')
+  })
+}, async ({ tuneUuid }) => {
+  try {
+    const client = await createClient();
+
+    // Hämta Tune-detaljer för gateway-trädet (alla barnenheter)
+    const tuneResult = await client.getTuneDetails(tuneUuid);
+    if (!tuneResult.success) {
+      return formatError(`Fel vid hämtning av Tune-enhet: ${tuneResult.error}`);
+    }
+
+    // Hämta nodstatus för batteri och radio
+    const statusResult = await client.getNodeStatus(tuneUuid);
+    const nodeStatusMap = {};
+    if (statusResult.success) {
+      statusResult.data.forEach(n => {
+        nodeStatusMap[n.nodeUuid] = n;
+      });
+    }
+
+    // Samla alla noder från gateway-trädet
+    const allNodes = [];
+    const gateway = tuneResult.data?.gateway;
+
+    function collectNodes(node, depth = 0) {
+      if (!node) return;
+      const status = nodeStatusMap[node.uuid] || {};
+      allNodes.push({
+        uuid: node.uuid,
+        type: node.type,
+        parentUuid: node.parentUuid,
+        deviceType: node.device?.type,
+        isConnected: node.device?.isConnected !== undefined ? node.device.isConnected : status.isConnected,
+        lastTimeConnected: node.device?.lastTimeConnected || status.lastTimeConnected,
+        battery: status.battery !== undefined ? status.battery : null,
+        maxBattery: status.maxBattery !== undefined ? status.maxBattery : null,
+        radioStatus: status.radioStatus !== undefined ? status.radioStatus : null,
+        maxRadioStatus: status.maxRadioStatus !== undefined ? status.maxRadioStatus : null,
+        depth
+      });
+      (node.children || []).forEach(child => collectNodes(child, depth + 1));
+    }
+
+    if (gateway) {
+      collectNodes(gateway);
+    }
+
+    // Formatera utskrift
+    const nodesText = allNodes.map((n, i) => {
+      const indent = '  '.repeat(n.depth);
+      const typeLabel = n.deviceType !== undefined ? `enhetstyp ${n.deviceType}` : `typ ${n.type}`;
+      const connected = n.isConnected ? '✅ Uppkopplad' : '❌ Frånkopplad';
+      const batt = n.battery !== null && n.maxBattery !== null ? `${n.battery}/${n.maxBattery}` : 'N/A';
+      const radio = n.radioStatus !== null && n.maxRadioStatus !== null ? `${n.radioStatus}/${n.maxRadioStatus}` : 'N/A';
+      return `${i + 1}. ${indent}**Nod ${n.uuid}** (${typeLabel})\n   ${connected} | Batteri: ${batt} | Radio: ${radio} | Senast ansluten: ${n.lastTimeConnected || 'Okänt'}`;
+    }).join('\n');
+
+    return formatSuccess(`📡 Alla noder i Tune-enheten (${allNodes.length} st):\n\n${nodesText}`);
+  } catch (error) {
+    return formatError(`Fel: ${error.message}`);
+  }
+});
+
+// ---------------------------------------------------
+// Verktyg: Hämta aktuell temperatur för valfri nod
+// ---------------------------------------------------
+
+// ---------------------------------------------------
+// Verktyg: Hämta senaste mätvärde för valfri nod och mätningstyp
+// ---------------------------------------------------
+
+server.registerTool('get_node_measurement', {
+  title: 'Hämta nodmätvärde',
+  description: 'Hämtar senaste mätvärdet för valfri nod och valfri mätningstyp (t.ex. temperatur, effekt, ström, spänning, energi). Tiden presenteras i Stockholm-tid (CET).',
+  inputSchema: z.object({
+    tuneUuid: z.string().describe('UUID för Tune-enheten'),
+    nodeUuid: z.string().describe('UUID för noden (sensor)'),
+    type: z.enum(MEASUREMENT_TYPES)
+      .describe('Mätningstyp (t.ex. temperature_C, power_kW, energy_kWH, L2_current_A)')
+  })
+}, async ({ tuneUuid, nodeUuid, type }) => {
+  try {
+    const client = await createClient();
+
+    const result = await client.getLatestMeasurement(tuneUuid, nodeUuid, type);
+
+    if (!result.success) {
+      return formatError(`Fel vid hämtning av mätvärde: ${result.error}`);
+    }
+
+    const unit = MEASUREMENT_UNITS[type] || '';
+    const m = result.data;
+    return formatSuccess(`
+📊 Senaste mätvärde för nod ${nodeUuid} (${type}${unit}):
+   Värde: ${m.value}${unit}
+   Tid: ${m.time}
+   Har värde: ${m.hasValue}
+`.trim());
   } catch (error) {
     return formatError(`Fel: ${error.message}`);
   }
